@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.filled.LayersClear
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -64,6 +69,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -77,96 +86,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sketchbook.app.drawing.Adjustments
-import com.sketchbook.app.model.BrushType
-import com.sketchbook.app.model.PencilGrade
+import com.sketchbook.app.model.LayerBlendMode
 import com.sketchbook.app.model.ShapeKind
 import kotlin.math.roundToInt
-
-// ---------------------------------------------------------------- Brush picker
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun BrushPickerSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("SIZE", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                Text("${vm.brushSize.toInt()} pt", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Slider(value = vm.brushSize, onValueChange = { vm.brushSize = it }, valueRange = 1f..60f)
-
-            LazyColumn(Modifier.height(420.dp)) {
-                BrushType.Category.entries.forEach { cat ->
-                    item {
-                        Text(
-                            cat.title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
-                        )
-                    }
-                    items(BrushType.entries.filter { it.category == cat }) { b ->
-                        val selected = vm.brush == b
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                                    else Color.Transparent
-                                )
-                                .clickable {
-                                    vm.brush = b
-                                    vm.toolMode = ToolMode.DRAW
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(b.title, modifier = Modifier.weight(1f))
-                            if (selected) Icon(
-                                Icons.Filled.Check, null,
-                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-                item {
-                    Text(
-                        "PENCILS", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
-                    )
-                }
-                items(PencilGrade.entries) { g ->
-                    val selected = vm.brush == BrushType.PENCIL && vm.pencilGrade == g
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                                else Color.Transparent
-                            )
-                            .clickable {
-                                vm.brush = BrushType.PENCIL
-                                vm.pencilGrade = g
-                                vm.toolMode = ToolMode.DRAW
-                            }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(g.title, modifier = Modifier.weight(1f))
-                        if (selected) Icon(
-                            Icons.Filled.Check, null,
-                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 // ---------------------------------------------------------------- Shapes picker
 
@@ -294,7 +216,7 @@ fun ColorPickerDialog(
         title = { Text("Color") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PALETTE.chunked(8).forEach { row ->
+                PALETTE.chunked(6).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { c ->
                             Surface(
@@ -363,43 +285,104 @@ fun SliderDialog(
 
 // ---------------------------------------------------------------- Adjustments
 
+private data class AdjustmentParam(
+    val label: String,
+    val range: ClosedFloatingPointRange<Float>,
+    val default: Float,
+    /** Named steps (e.g. gradient presets): the slider snaps and shows the name. */
+    val options: List<String> = emptyList(),
+    val unit: String = "",
+)
+
 private data class AdjustmentSpec(
     val name: String,
-    val params: List<Triple<String, ClosedFloatingPointRange<Float>, Float>>, // label, range, default
+    val params: List<AdjustmentParam>,
     val apply: (android.graphics.Bitmap, List<Float>) -> android.graphics.Bitmap,
 )
 
 private val ADJUSTMENTS = listOf(
     AdjustmentSpec(
+        "Opacity",
+        listOf(AdjustmentParam("Opacity", 0f..1f, 0.6f)),
+    ) { b, p -> Adjustments.opacity(b, p[0]) },
+    AdjustmentSpec(
         "Hue / Saturation / Brightness",
         listOf(
-            Triple("Hue", -180f..180f, 0f),
-            Triple("Saturation", 0f..2f, 1f),
-            Triple("Brightness", -0.5f..0.5f, 0f),
+            AdjustmentParam("Hue", -180f..180f, 0f),
+            AdjustmentParam("Saturation", 0f..2f, 1f),
+            AdjustmentParam("Brightness", -0.5f..0.5f, 0f),
         )
     ) { b, p -> Adjustments.hueSaturationBrightness(b, p[0], p[1], p[2]) },
     AdjustmentSpec(
         "Colour Balance",
         listOf(
-            Triple("Warmth", 3000f..10000f, 6500f),
-            Triple("Tint", -100f..100f, 0f),
+            AdjustmentParam("Warmth", 3000f..10000f, 6500f),
+            AdjustmentParam("Tint", -100f..100f, 0f),
         )
     ) { b, p -> Adjustments.colorBalance(b, p[0], p[1]) },
     AdjustmentSpec(
+        "Curves",
+        listOf(
+            AdjustmentParam("Shadows", -0.25f..0.25f, 0f),
+            AdjustmentParam("Midtones", -0.25f..0.25f, 0f),
+            AdjustmentParam("Highlights", -0.25f..0.25f, 0f),
+        )
+    ) { b, p -> Adjustments.curves(b, p[0], p[1], p[2]) },
+    AdjustmentSpec(
+        "Gradient Map",
+        listOf(
+            AdjustmentParam(
+                "Palette", 0f..(Adjustments.GRADIENT_PRESETS.size - 1).toFloat(), 0f,
+                options = Adjustments.GRADIENT_PRESETS.map { it.first },
+            ),
+            AdjustmentParam("Intensity", 0f..1f, 0.8f),
+        )
+    ) { b, p -> Adjustments.gradientMap(b, p[0].roundToInt(), p[1]) },
+    AdjustmentSpec(
         "Gaussian Blur",
-        listOf(Triple("Radius", 0f..40f, 8f))
+        listOf(AdjustmentParam("Radius", 0f..40f, 8f, unit = " px"))
     ) { b, p -> Adjustments.blur(b, p[0]) },
     AdjustmentSpec(
+        "Perspective Blur",
+        listOf(
+            AdjustmentParam("Amount", 0f..60f, 20f, unit = " px"),
+            AdjustmentParam("Centre X", 0f..100f, 50f, unit = "%"),
+            AdjustmentParam("Centre Y", 0f..100f, 50f, unit = "%"),
+        )
+    ) { b, p -> Adjustments.perspectiveBlur(b, p[0], p[1], p[2]) },
+    AdjustmentSpec(
         "Noise",
-        listOf(Triple("Amount", 0f..1f, 0.25f))
+        listOf(AdjustmentParam("Amount", 0f..1f, 0.25f))
     ) { b, p -> Adjustments.noise(b, p[0]) },
     AdjustmentSpec(
         "Sharpen",
-        listOf(Triple("Amount", 0f..2f, 0.7f))
+        listOf(AdjustmentParam("Amount", 0f..2f, 0.7f))
     ) { b, p -> Adjustments.sharpen(b, p[0]) },
     AdjustmentSpec(
+        "Chromatic Aberration",
+        listOf(AdjustmentParam("Offset", 0f..24f, 6f, unit = " px"))
+    ) { b, p -> Adjustments.chromaticAberration(b, p[0]) },
+    AdjustmentSpec(
+        "Glitch",
+        listOf(
+            AdjustmentParam("Amount", 0f..1f, 0.5f),
+            AdjustmentParam("Bands", 4f..40f, 14f),
+            AdjustmentParam("Variation", 1f..50f, 7f),
+        )
+    ) { b, p -> Adjustments.glitch(b, p[0], p[1].roundToInt(), p[2].roundToInt().toLong()) },
+    AdjustmentSpec(
+        "Liquify",
+        listOf(
+            AdjustmentParam("Twirl", -360f..360f, 90f, unit = "\u00B0"),
+            AdjustmentParam("Pinch / Expand", -1f..1f, 0f),
+            AdjustmentParam("Radius", 5f..100f, 40f, unit = "%"),
+            AdjustmentParam("Centre X", 0f..100f, 50f, unit = "%"),
+            AdjustmentParam("Centre Y", 0f..100f, 50f, unit = "%"),
+        )
+    ) { b, p -> Adjustments.liquify(b, p[0], p[1], p[2], p[3], p[4]) },
+    AdjustmentSpec(
         "Mosaic",
-        listOf(Triple("Cell Size", 4f..30f, 16f))
+        listOf(AdjustmentParam("Cell Size", 4f..30f, 16f))
     ) { b, p -> Adjustments.pixellate(b, p[0].toInt()) },
 )
 
@@ -417,6 +400,7 @@ fun AdjustmentsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
                 ADJUSTMENTS.forEach { a ->
                     Row(
                         Modifier
@@ -426,31 +410,40 @@ fun AdjustmentsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                     ) { Text(a.name) }
                     HorizontalDivider()
                 }
+                }
             }
         } else {
             val values = remember(spec) {
-                spec.params.map { mutableFloatStateOf(it.third) }
+                spec.params.map { mutableFloatStateOf(it.default) }
             }
             Column(
                 Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(spec.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                spec.params.forEachIndexed { i, (label, range, _) ->
+                spec.params.forEachIndexed { i, param ->
+                    val range = param.range
                     Row(Modifier.fillMaxWidth()) {
-                        Text(label)
+                        Text(param.label)
                         Spacer(Modifier.weight(1f))
                         val v = values[i].floatValue
                         Text(
-                            if (range.endInclusive - range.start <= 4f) String.format("%.2f", v)
-                            else v.toInt().toString(),
+                            when {
+                                param.options.isNotEmpty() ->
+                                    param.options[v.roundToInt().coerceIn(0, param.options.size - 1)]
+                                range.endInclusive - range.start <= 4f -> String.format("%.2f", v)
+                                else -> v.roundToInt().toString() + param.unit
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Slider(
                         value = values[i].floatValue,
-                        onValueChange = { values[i].floatValue = it },
+                        onValueChange = {
+                            values[i].floatValue = if (param.options.isNotEmpty()) it.roundToInt().toFloat() else it
+                        },
                         valueRange = range,
+                        steps = if (param.options.size > 2) param.options.size - 2 else 0,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -470,13 +463,20 @@ fun AdjustmentsSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
 // ---------------------------------------------------------------- Layers panel
 
 @Composable
-fun LayersPanel(vm: EditorViewModel, onClose: () -> Unit) {
+fun LayersPanel(
+    vm: EditorViewModel,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier.width(280.dp).fillMaxHeight(),
+    shape: Shape = RectangleShape,
+) {
     var renaming by remember { mutableStateOf(-1) }
     var renameText by remember { mutableStateOf("") }
+    var optionsFor by remember { mutableStateOf<String?>(null) }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.width(280.dp).fillMaxHeight(),
+        modifier = modifier,
+        shape = shape,
         tonalElevation = 2.dp,
     ) {
         Column(Modifier.padding(10.dp)) {
@@ -501,6 +501,7 @@ fun LayersPanel(vm: EditorViewModel, onClose: () -> Unit) {
                 itemsIndexed(layers.asReversed()) { revIndex, layer ->
                     val index = layers.size - 1 - revIndex
                     val active = index == vm.page.activeLayerIndex
+                    val clipped = layer.isClipped && index > 0
                     var menu by remember(layer.id) { mutableStateOf(false) }
                     Row(
                         Modifier
@@ -514,6 +515,14 @@ fun LayersPanel(vm: EditorViewModel, onClose: () -> Unit) {
                             .padding(horizontal = 6.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (clipped) {
+                            // Clipping indicator: the row hooks onto the layer below.
+                            Text(
+                                "\u21B3", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.width(14.dp)
+                                    .semantics { contentDescription = "Clipped to layer below" },
+                            )
+                        }
                         IconButton(
                             onClick = { vm.setLayerVisible(index, !layer.isVisible) },
                             modifier = Modifier.size(30.dp)
@@ -527,8 +536,10 @@ fun LayersPanel(vm: EditorViewModel, onClose: () -> Unit) {
                         // Thumbnail
                         val bmp = remember(layer, vm.bitmapVersion) {
                             runCatching {
-                                val full = vm.layerBitmap(layer)
-                                android.graphics.Bitmap.createScaledBitmap(full, 66, 50, true)
+                                // On the paper colour, so light content (stars, white ink) stays visible.
+                                com.sketchbook.app.drawing.LayerCompositor.layerThumbnail(
+                                    vm.layerBitmap(layer), vm.document.backgroundHex, maxEdge = 132,
+                                )
                             }.getOrNull()
                         }
                         Box(
@@ -541,17 +552,35 @@ fun LayersPanel(vm: EditorViewModel, onClose: () -> Unit) {
                                 Image(
                                     it.asImageBitmap(), null,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.padding(1.dp)
+                                    modifier = Modifier.fillMaxSize().padding(1.dp)
+                                        .clip(RoundedCornerShape(3.dp))
                                 )
                             }
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(layer.name, fontSize = 13.sp, maxLines = 1)
-                            if (layer.opacity < 1f) Text(
-                                "${(layer.opacity * 100).roundToInt()}%",
-                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (layer.opacity < 1f || layer.blendMode != LayerBlendMode.NORMAL) Text(
+                                buildString {
+                                    append(layer.blendMode.title)
+                                    if (layer.opacity < 1f) append(" \u00B7 ${(layer.opacity * 100).roundToInt()}%")
+                                },
+                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                             )
+                        }
+                        // Blend badge: opens Layer Options.
+                        Surface(
+                            onClick = { vm.setActiveLayer(index); optionsFor = layer.id },
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (layer.blendMode == LayerBlendMode.NORMAL)
+                                MaterialTheme.colorScheme.surfaceVariant
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                            modifier = Modifier.padding(horizontal = 2.dp).size(width = 30.dp, height = 24.dp)
+                                .semantics { contentDescription = "Layer options, blend ${layer.blendMode.title}" },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(layer.blendMode.badge, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                         if (layer.isLocked) Icon(
                             Icons.Filled.Lock, null, modifier = Modifier.size(14.dp),
@@ -571,11 +600,23 @@ fun LayersPanel(vm: EditorViewModel, onClose: () -> Unit) {
                                         Icon(if (layer.isLocked) Icons.Filled.LockOpen else Icons.Filled.Lock, null)
                                     },
                                     onClick = { menu = false; vm.setLayerLocked(index, !layer.isLocked) })
-                                listOf(1f, 0.75f, 0.5f, 0.25f).forEach { op ->
-                                    DropdownMenuItem(
-                                        text = { Text("Opacity ${(op * 100).toInt()}%") },
-                                        onClick = { menu = false; vm.setLayerOpacity(index, op) })
-                                }
+                                DropdownMenuItem(
+                                    text = { Text("Layer Options\u2026") },
+                                    leadingIcon = { Icon(Icons.Filled.Tune, null) },
+                                    onClick = { menu = false; vm.setActiveLayer(index); optionsFor = layer.id })
+                                if (index > 0) DropdownMenuItem(
+                                    text = { Text(if (layer.isClipped) "Release Clipping Mask" else "Clipping Mask") },
+                                    onClick = { menu = false; vm.toggleClipping(index) })
+                                if (index > 0) DropdownMenuItem(
+                                    text = { Text("Merge Down") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallMerge, null) },
+                                    enabled = !layers[index - 1].isLocked,
+                                    onClick = { menu = false; vm.mergeDown(index) })
+                                DropdownMenuItem(
+                                    text = { Text("Clear Layer") },
+                                    leadingIcon = { Icon(Icons.Filled.LayersClear, null) },
+                                    enabled = !layer.isLocked,
+                                    onClick = { menu = false; vm.clearLayer(index) })
                                 DropdownMenuItem(
                                     text = { Text("Move Up") },
                                     leadingIcon = { Icon(Icons.Filled.ArrowUpward, null) },
@@ -594,6 +635,12 @@ fun LayersPanel(vm: EditorViewModel, onClose: () -> Unit) {
                 }
             }
         }
+    }
+
+    optionsFor?.let { id ->
+        val idx = vm.page.layers.indexOfFirst { it.id == id }
+        if (idx < 0) optionsFor = null
+        else LayerOptionsSheet(vm, idx) { optionsFor = null }
     }
 
     if (renaming >= 0) {

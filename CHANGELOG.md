@@ -2,6 +2,15 @@
 
 All notable changes to Sketchbook Studio for Android.
 
+## [1.7] — 2026-12-09 · versionCode 3
+
+### Added
+- 155-brush library in 20 categories with live stroke previews, including particle brushes (stars, hearts, glitter).
+- Layer blend modes (17), clipping masks, merge down, clear layer and a new Layer Options sheet.
+- New adjustments: opacity, curves, gradient map, perspective blur, glitch, liquify and chromatic aberration.
+- Moonlit Night and Night Outline templates, plus a layered Moonlit Night sample sketch.
+- Studio layout with a brush size and opacity sidebar beside the canvas.
+
 ## [1.0] — 2026-07-06 · versionCode 1
 
 ### Added

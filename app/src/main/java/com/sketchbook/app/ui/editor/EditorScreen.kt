@@ -3,6 +3,7 @@ package com.sketchbook.app.ui.editor
 import android.graphics.Paint
 import android.graphics.Rect
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -13,9 +14,11 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,25 +26,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.CropRotate
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LineWeight
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Transform
+import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,9 +52,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -61,27 +64,40 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sketchbook.app.data.AppSettings
 import com.sketchbook.app.data.DocumentStore
+import com.sketchbook.app.drawing.BlendModes
 import com.sketchbook.app.drawing.BrushRenderer
+import com.sketchbook.app.drawing.LayerCompositor
 import com.sketchbook.app.drawing.TemplateRenderer
 import com.sketchbook.app.model.SketchDocument
 import com.sketchbook.app.model.SymmetryMode
 import com.sketchbook.app.model.TemplateKind
 import com.sketchbook.app.ui.theme.BrandSecondary
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 @Composable
 fun EditorScreen(
@@ -93,6 +109,7 @@ fun EditorScreen(
     val scope = rememberCoroutineScope()
     val vm = remember { EditorViewModel(initialDocument, store, settings, scope) }
     DisposableEffect(Unit) { onDispose { vm.dispose() } }
+    val density = LocalDensity.current.density
 
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     // Zoom: 1 = fit; user zoom 1..5 on top of the fit scale.
@@ -107,6 +124,8 @@ fun EditorScreen(
         ).coerceAtLeast(0.01f)
     }
     val totalScale = fitScale * zoom
+    // Particle brushes are sized in screen terms (see EditorViewModel.canvasPxPerDp).
+    vm.canvasPxPerDp = density / totalScale
 
     fun canvasOrigin(): Offset {
         // Canvas top-left in view coordinates (centered at fit, then panned).
@@ -135,97 +154,122 @@ fun EditorScreen(
     var showLayers by remember { mutableStateOf(false) }
     var showPages by remember { mutableStateOf(false) }
 
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        EditorToolbar(
-            vm = vm,
-            onBack = closeAction,
-            onOpenBrushPicker = { showBrushPicker = true },
-            onOpenShapesPicker = { showShapesPicker = true },
-            onOpenColorPicker = { showColorPicker = true },
-            onOpenSizePopover = { showSizePopover = true },
-            onOpenEraserPopover = { showEraserPopover = true },
-            onOpenAdjustments = { showAdjustments = true },
-            onToggleLayers = { showLayers = !showLayers },
-            onFitCanvas = { zoom = 1f; offset = Offset.Zero },
-        )
-        HorizontalDivider()
+        // Tablets / landscape: docked layers panel; phones: floating over the canvas.
+        val wide = maxWidth >= 720.dp
+        val compactHeight = maxHeight < 560.dp
+        Column(Modifier.fillMaxSize()) {
+            StudioTopBar(
+                vm = vm,
+                onBack = closeAction,
+                onOpenBrushPicker = { showBrushPicker = true },
+                onOpenShapesPicker = { showShapesPicker = true },
+                onOpenColorPicker = { showColorPicker = true },
+                onOpenEraserPopover = { showEraserPopover = true },
+                onOpenAdjustments = { showAdjustments = true },
+                onToggleLayers = { showLayers = !showLayers },
+                onFitCanvas = { zoom = 1f; offset = Offset.Zero },
+                onSave = { scope.launch { vm.saveNow() } },
+            )
+            HorizontalDivider()
 
-        Row(Modifier.fillMaxSize().weight(1f)) {
-            if (showPages) {
-                PagesSidebar(vm = vm, onCollapse = { showPages = false })
-            }
-
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxSize()
-                    .onSizeChanged { viewSize = it }
-            ) {
-                DrawingCanvas(
-                    vm = vm,
-                    totalScale = totalScale,
-                    canvasOriginProvider = ::canvasOrigin,
-                    toCanvas = ::toCanvas,
-                    onZoomPan = { zoomChange, panChange, centroid ->
-                        val oldScale = fitScale * zoom
-                        val newZoom = (zoom * zoomChange).coerceIn(1f, 5f)
-                        val newScale = fitScale * newZoom
-                        // Keep the centroid stable while zooming.
-                        val o = canvasOrigin()
-                        val canvasPt = Offset((centroid.x - o.x) / oldScale, (centroid.y - o.y) / oldScale)
-                        zoom = newZoom
-                        val cw = vm.document.canvasWidth * newScale
-                        val ch = vm.document.canvasHeight * newScale
-                        val baseX = (viewSize.width - cw) / 2f
-                        val baseY = (viewSize.height - ch) / 2f
-                        offset = Offset(
-                            centroid.x - canvasPt.x * newScale - baseX + panChange.x,
-                            centroid.y - canvasPt.y * newScale - baseY + panChange.y,
-                        )
-                        if (newZoom <= 1.001f) offset = Offset.Zero
-                    },
-                )
-
-                vm.pendingShape?.let { ps ->
-                    ShapeEditingOverlay(
-                        vm = vm,
-                        pending = ps,
-                        totalScale = totalScale,
-                        canvasOrigin = canvasOrigin(),
-                    )
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                if (showPages) {
+                    PagesSidebar(vm = vm, onCollapse = { showPages = false })
                 }
 
-                // Pages toggle affordance
-                if (!showPages) {
-                    Surface(
-                        onClick = { showPages = true },
-                        shape = RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                        modifier = Modifier.align(Alignment.CenterStart).width(24.dp).height(64.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) { Text("›") }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .onSizeChanged { viewSize = it }
+                ) {
+                    DrawingCanvas(
+                        vm = vm,
+                        totalScale = totalScale,
+                        canvasOriginProvider = ::canvasOrigin,
+                        toCanvas = ::toCanvas,
+                        onZoomPan = { zoomChange, panChange, centroid ->
+                            val oldScale = fitScale * zoom
+                            val newZoom = (zoom * zoomChange).coerceIn(1f, 5f)
+                            val newScale = fitScale * newZoom
+                            // Keep the centroid stable while zooming.
+                            val o = canvasOrigin()
+                            val canvasPt = Offset((centroid.x - o.x) / oldScale, (centroid.y - o.y) / oldScale)
+                            zoom = newZoom
+                            val cw = vm.document.canvasWidth * newScale
+                            val ch = vm.document.canvasHeight * newScale
+                            val baseX = (viewSize.width - cw) / 2f
+                            val baseY = (viewSize.height - ch) / 2f
+                            offset = Offset(
+                                centroid.x - canvasPt.x * newScale - baseX + panChange.x,
+                                centroid.y - canvasPt.y * newScale - baseY + panChange.y,
+                            )
+                            if (newZoom <= 1.001f) offset = Offset.Zero
+                        },
+                    )
+
+                    vm.pendingShape?.let { ps ->
+                        ShapeEditingOverlay(
+                            vm = vm,
+                            pending = ps,
+                            totalScale = totalScale,
+                            canvasOrigin = canvasOrigin(),
+                        )
+                    }
+
+                    BrushSidebar(
+                        vm = vm,
+                        compact = compactHeight,
+                        onSizeOptions = {
+                            if (vm.toolMode == ToolMode.ERASE) showEraserPopover = true else showSizePopover = true
+                        },
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp),
+                    )
+
+                    PageControl(
+                        vm = vm,
+                        pagesShown = showPages,
+                        onTogglePages = { showPages = !showPages },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                    )
+
+                    if (vm.isBusy) {
+                        CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp))
+                    }
+
+                    if (showLayers && !wide) {
+                        LayersPanel(
+                            vm = vm,
+                            onClose = { showLayers = false },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .widthIn(max = 300.dp)
+                                .fillMaxHeight()
+                                .shadow(8.dp, RoundedCornerShape(14.dp)),
+                            shape = RoundedCornerShape(14.dp),
+                        )
                     }
                 }
 
-                PageControl(vm = vm, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp))
-
-                if (vm.isBusy) {
-                    CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp))
+                if (showLayers && wide) {
+                    LayersPanel(
+                        vm = vm,
+                        onClose = { showLayers = false },
+                        modifier = Modifier.width(300.dp).fillMaxHeight(),
+                    )
                 }
-            }
-
-            if (showLayers) {
-                LayersPanel(vm = vm, onClose = { showLayers = false })
             }
         }
     }
 
-    if (showBrushPicker) BrushPickerSheet(vm) { showBrushPicker = false }
+    if (showBrushPicker) BrushLibrarySheet(vm) { showBrushPicker = false }
     if (showShapesPicker) ShapesPickerSheet(vm) { showShapesPicker = false }
     if (showColorPicker) ColorPickerDialog(
         initial = vm.color,
@@ -257,6 +301,7 @@ private fun DrawingCanvas(
     toCanvas: (Offset) -> Offset,
     onZoomPan: (Float, Offset, Offset) -> Unit,
 ) {
+    @Suppress("UNUSED_VARIABLE")
     val bitmapVersion = vm.bitmapVersion // read to trigger redraws on stroke commits
 
     Canvas(
@@ -272,7 +317,6 @@ private fun DrawingCanvas(
                     var transforming = false
                     var transformed = false
                     var maxPointers = 1
-                    val startTime = first.uptimeMillis
                     val startPos = first.position
                     var moved = false
 
@@ -368,34 +412,31 @@ private fun DrawingCanvas(
             nc.drawColor(BrushRenderer.parseColor(doc.backgroundHex))
             TemplateRenderer.draw(nc, doc.template, w, h)
 
-            // Layers (bottom -> top); reference layers shown at their opacity while editing.
+            // Layers (bottom -> top) with opacity, blend mode and clipping masks.
             val page = vm.page
-            page.layers.forEachIndexed { index, layer ->
+            val layers = page.layers
+            val rect = Rect(0, 0, w.toInt(), h.toInt())
+            val plain = Paint(Paint.FILTER_BITMAP_FLAG)
+            layers.forEachIndexed { index, layer ->
                 if (!layer.isVisible) return@forEachIndexed
+                val base = LayerCompositor.clipBase(layers, index)
+                if (base != null && !layers[base].isVisible) return@forEachIndexed
+                val live = if (index == page.activeLayerIndex) vm.liveStroke else null
                 val bmp = vm.layerBitmap(layer)
-                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                    alpha = (layer.opacity * 255).toInt().coerceIn(0, 255)
+                if (base == null && live == null) {
+                    nc.drawBitmap(bmp, null, rect, BlendModes.layerPaint(layer))
+                    return@forEachIndexed
                 }
-                nc.drawBitmap(bmp, null, Rect(0, 0, w.toInt(), h.toInt()), paint)
-
-                // Live stroke rides on the active layer.
-                if (index == page.activeLayerIndex) {
-                    vm.liveStroke?.let { live ->
-                        if (live.isEraser) {
-                            // Approximate live preview for the eraser: translucent paper-colour trace.
-                            val preview = live.copy(
-                                isEraser = false,
-                                brush = com.sketchbook.app.model.BrushType.MONOLINE,
-                                colorHex = doc.backgroundHex,
-                                width = live.eraserWidth,
-                            )
-                            BrushRenderer.drawStroke(nc, preview)
-                        } else {
-                            BrushRenderer.drawStroke(nc, live)
-                            vm.mirroredStrokes(live).forEach { BrushRenderer.drawStroke(nc, it) }
-                        }
-                    }
+                // Offscreen layer: the live stroke (and a real eraser preview) and the
+                // clipping mask are applied before the layer's opacity and blend mode.
+                nc.saveLayer(0f, 0f, w, h, BlendModes.layerPaint(layer))
+                nc.drawBitmap(bmp, null, rect, plain)
+                if (live != null) {
+                    BrushRenderer.drawStroke(nc, live)
+                    vm.mirroredStrokes(live).forEach { BrushRenderer.drawStroke(nc, it) }
                 }
+                if (base != null) nc.drawBitmap(vm.layerBitmap(layers[base]), null, rect, BlendModes.maskPaint())
+                nc.restore()
             }
 
             // Symmetry guides
@@ -424,162 +465,209 @@ private fun DrawingCanvas(
     }
 }
 
-// ---------------------------------------------------------------- Toolbar
+// ---------------------------------------------------------------- Top bar
 
+/**
+ * Studio arrangement: Gallery + actions / adjustments / transform / grid on the
+ * LEFT, painting tools + layers + colour on the RIGHT. When one row does not fit
+ * (phones in portrait) it splits into two rows. Size, opacity and undo/redo
+ * live in the left-edge sidebar on the canvas.
+ */
 @Composable
-private fun EditorToolbar(
+private fun StudioTopBar(
     vm: EditorViewModel,
     onBack: () -> Unit,
     onOpenBrushPicker: () -> Unit,
     onOpenShapesPicker: () -> Unit,
     onOpenColorPicker: () -> Unit,
-    onOpenSizePopover: () -> Unit,
     onOpenEraserPopover: () -> Unit,
     onOpenAdjustments: () -> Unit,
     onToggleLayers: () -> Unit,
     onFitCanvas: () -> Unit,
+    onSave: () -> Unit,
 ) {
-    var templateMenu by remember { mutableStateOf(false) }
-    var transformMenu by remember { mutableStateOf(false) }
-    var overflowMenu by remember { mutableStateOf(false) }
-
-    Row(
-        Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-        }
-
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ToolButton(
-                icon = Icons.Filled.Brush, label = "Brush",
-                active = vm.toolMode == ToolMode.DRAW,
+    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        val oneRow = maxWidth >= 660.dp
+        if (oneRow) {
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (vm.toolMode == ToolMode.DRAW) onOpenBrushPicker()
-                else vm.toolMode = ToolMode.DRAW
+                BackToGallery(showLabel = true, onClick = onBack)
+                VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
+                LeadingTools(vm, onOpenAdjustments, onFitCanvas, onSave)
+                Spacer(Modifier.weight(1f))
+                TrailingTools(vm, onOpenBrushPicker, onOpenShapesPicker, onOpenColorPicker,
+                    onOpenEraserPopover, onToggleLayers)
             }
-            ToolButton(
-                icon = Icons.Filled.AutoFixHigh, label = "Eraser",
-                active = vm.toolMode == ToolMode.ERASE,
-            ) {
-                if (vm.toolMode == ToolMode.ERASE) onOpenEraserPopover()
-                else vm.toolMode = ToolMode.ERASE
-            }
-            // Color well
-            IconButton(onClick = onOpenColorPicker) {
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .background(vm.color, CircleShape)
-                        .background(Color.Transparent)
-                )
-            }
-            ToolButton(icon = Icons.Filled.LineWeight, label = "Size", active = false, onClick = onOpenSizePopover)
-            ToolButton(
-                icon = Icons.Filled.Category, label = "Shapes",
-                active = vm.toolMode == ToolMode.SHAPE,
-            ) {
-                if (vm.toolMode == ToolMode.SHAPE) onOpenShapesPicker()
-                else vm.toolMode = ToolMode.SHAPE
-            }
-            ToolButton(
-                icon = Icons.Filled.FormatColorFill, label = "Fill",
-                active = vm.toolMode == ToolMode.FILL,
-            ) { vm.toolMode = ToolMode.FILL }
-            ToolButton(icon = Icons.Filled.AutoFixHigh, label = "Adjust", active = false, onClick = onOpenAdjustments)
-
-            Box {
-                ToolButton(icon = Icons.Filled.GridOn, label = "Template", active = false) { templateMenu = true }
-                DropdownMenu(expanded = templateMenu, onDismissRequest = { templateMenu = false }) {
-                    TemplateKind.entries.forEach { tk ->
-                        DropdownMenuItem(
-                            text = { Text(if (tk == vm.document.template) "✓ ${tk.title}" else tk.title) },
-                            onClick = { templateMenu = false; vm.setTemplate(tk) })
-                    }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BackToGallery(showLabel = false, onClick = onBack)
+                    VerticalDivider(Modifier.height(26.dp).padding(horizontal = 2.dp))
+                    LeadingTools(vm, onOpenAdjustments, onFitCanvas, onSave)
                 }
-            }
-            Box {
-                ToolButton(icon = Icons.Filled.CropRotate, label = "Transform", active = false) { transformMenu = true }
-                DropdownMenu(expanded = transformMenu, onDismissRequest = { transformMenu = false }) {
-                    DropdownMenuItem(text = { Text("Flip Horizontal") },
-                        onClick = { transformMenu = false; vm.flipActiveLayer(true) })
-                    DropdownMenuItem(text = { Text("Flip Vertical") },
-                        onClick = { transformMenu = false; vm.flipActiveLayer(false) })
-                    DropdownMenuItem(text = { Text("Fit to Canvas") },
-                        onClick = { transformMenu = false; onFitCanvas() })
+                Row(
+                    Modifier.fillMaxWidth().height(50.dp).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Spacer(Modifier.weight(1f, fill = false))
+                    TrailingTools(vm, onOpenBrushPicker, onOpenShapesPicker, onOpenColorPicker,
+                        onOpenEraserPopover, onToggleLayers)
                 }
-            }
-            ToolButton(
-                icon = if (vm.fingerDrawing) Icons.Filled.TouchApp else Icons.Filled.PanTool,
-                label = "Finger", active = vm.fingerDrawing,
-            ) { vm.fingerDrawing = !vm.fingerDrawing }
-        }
-
-        IconButton(onClick = { vm.undo() }, enabled = vm.canUndo) {
-            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
-        }
-        IconButton(onClick = { vm.redo() }, enabled = vm.canRedo) {
-            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
-        }
-        IconButton(onClick = onToggleLayers) {
-            Icon(Icons.Filled.Layers, contentDescription = "Layers")
-        }
-        Box {
-            IconButton(onClick = { overflowMenu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "More")
-            }
-            DropdownMenu(expanded = overflowMenu, onDismissRequest = { overflowMenu = false }) {
-                Text(
-                    "Symmetry", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-                SymmetryMode.entries.forEach { m ->
-                    DropdownMenuItem(
-                        text = { Text(if (m == vm.symmetry) "✓ ${m.title}" else m.title) },
-                        onClick = { overflowMenu = false; vm.symmetry = m })
-                }
-                HorizontalDivider()
-                Text(
-                    "Filter Effect", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-                FilterMenuItems(vm) { overflowMenu = false }
             }
         }
     }
 }
 
 @Composable
+private fun BackToGallery(showLabel: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = Color.Transparent,
+        modifier = Modifier.height(44.dp).semantics { contentDescription = "Back to Gallery" },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp).fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.ChevronLeft, contentDescription = null)
+            if (showLabel) Text("Gallery", fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+/** Left cluster: actions, adjustments, transform, grid / templates. */
+@Composable
+private fun LeadingTools(
+    vm: EditorViewModel,
+    onOpenAdjustments: () -> Unit,
+    onFitCanvas: () -> Unit,
+    onSave: () -> Unit,
+) {
+    var actionsMenu by remember { mutableStateOf(false) }
+    var templateMenu by remember { mutableStateOf(false) }
+    var transformMenu by remember { mutableStateOf(false) }
+
+    Box {
+        ToolButton(icon = Icons.Filled.MoreHoriz, label = "Actions", active = false) { actionsMenu = true }
+        DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
+            DropdownMenuItem(text = { Text("Save Now") }, onClick = { actionsMenu = false; onSave() })
+            HorizontalDivider()
+            MenuHeader("Symmetry")
+            SymmetryMode.entries.forEach { m ->
+                DropdownMenuItem(
+                    text = { Text(if (m == vm.symmetry) "✓ ${m.title}" else m.title) },
+                    onClick = { actionsMenu = false; vm.symmetry = m })
+            }
+            HorizontalDivider()
+            MenuHeader("Filter Effect")
+            FilterMenuItems(vm) { actionsMenu = false }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Clear Current Page") },
+                onClick = { actionsMenu = false; vm.clearCurrentPage() })
+        }
+    }
+    ToolButton(icon = Icons.Filled.AutoFixHigh, label = "Adjustments", active = false, onClick = onOpenAdjustments)
+    Box {
+        ToolButton(icon = Icons.Filled.Transform, label = "Transform", active = false) { transformMenu = true }
+        DropdownMenu(expanded = transformMenu, onDismissRequest = { transformMenu = false }) {
+            DropdownMenuItem(text = { Text("Flip Horizontal") },
+                onClick = { transformMenu = false; vm.flipActiveLayer(true) })
+            DropdownMenuItem(text = { Text("Flip Vertical") },
+                onClick = { transformMenu = false; vm.flipActiveLayer(false) })
+            DropdownMenuItem(text = { Text("Fit to Canvas") },
+                onClick = { transformMenu = false; onFitCanvas() })
+        }
+    }
+    Box {
+        ToolButton(icon = Icons.Filled.GridOn, label = "Grid", active = false) { templateMenu = true }
+        DropdownMenu(expanded = templateMenu, onDismissRequest = { templateMenu = false }) {
+            TemplateKind.entries.forEach { tk ->
+                DropdownMenuItem(
+                    text = { Text(if (tk == vm.document.template) "✓ ${tk.title}" else tk.title) },
+                    onClick = { templateMenu = false; vm.setTemplate(tk) })
+            }
+        }
+    }
+}
+
+/** Right cluster: brush, eraser, shapes, fill, finger toggle, layers, colour. */
+@Composable
+private fun TrailingTools(
+    vm: EditorViewModel,
+    onOpenBrushPicker: () -> Unit,
+    onOpenShapesPicker: () -> Unit,
+    onOpenColorPicker: () -> Unit,
+    onOpenEraserPopover: () -> Unit,
+    onToggleLayers: () -> Unit,
+) {
+    // Tap-again pattern: the first tap selects the tool, the second opens its options.
+    ToolButton(icon = Icons.Filled.Brush, label = "Brushes", active = vm.toolMode == ToolMode.DRAW) {
+        if (vm.toolMode == ToolMode.DRAW) onOpenBrushPicker() else vm.toolMode = ToolMode.DRAW
+    }
+    ToolButton(icon = EraserIcon, label = "Eraser", active = vm.toolMode == ToolMode.ERASE) {
+        if (vm.toolMode == ToolMode.ERASE) onOpenEraserPopover() else vm.toolMode = ToolMode.ERASE
+    }
+    ToolButton(icon = Icons.Filled.Category, label = "Shapes", active = vm.toolMode == ToolMode.SHAPE) {
+        if (vm.toolMode == ToolMode.SHAPE) onOpenShapesPicker() else vm.toolMode = ToolMode.SHAPE
+    }
+    ToolButton(icon = Icons.Filled.FormatColorFill, label = "Fill", active = vm.toolMode == ToolMode.FILL) {
+        if (vm.toolMode == ToolMode.FILL) onOpenColorPicker() else vm.toolMode = ToolMode.FILL
+    }
+    ToolButton(
+        icon = if (vm.fingerDrawing) Icons.Filled.TouchApp else Icons.Filled.PanTool,
+        label = if (vm.fingerDrawing) "Finger drawing on" else "Finger drawing off",
+        active = vm.fingerDrawing,
+    ) { vm.fingerDrawing = !vm.fingerDrawing }
+    ToolButton(icon = Icons.Filled.Layers, label = "Layers", active = false, onClick = onToggleLayers)
+    // Colour well
+    Surface(
+        onClick = onOpenColorPicker,
+        shape = CircleShape,
+        color = Color.Transparent,
+        modifier = Modifier.size(44.dp).semantics { contentDescription = "Colour" },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Surface(
+                shape = CircleShape,
+                color = vm.color,
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.size(30.dp),
+            ) {}
+        }
+    }
+}
+
+@Composable
+private fun MenuHeader(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
 private fun FilterMenuItems(vm: EditorViewModel, dismiss: () -> Unit) {
-    DropdownMenuItem(text = { Text("Mono") }, onClick = {
-        dismiss(); vm.applyAdjustment("Mono") { com.sketchbook.app.drawing.Adjustments.mono(it) }
-    })
-    DropdownMenuItem(text = { Text("Sepia") }, onClick = {
-        dismiss(); vm.applyAdjustment("Sepia") { com.sketchbook.app.drawing.Adjustments.sepia(it) }
-    })
-    DropdownMenuItem(text = { Text("Vibrant") }, onClick = {
-        dismiss(); vm.applyAdjustment("Vibrant") { com.sketchbook.app.drawing.Adjustments.vibrant(it) }
-    })
-    DropdownMenuItem(text = { Text("Invert") }, onClick = {
-        dismiss(); vm.applyAdjustment("Invert") { com.sketchbook.app.drawing.Adjustments.invert(it) }
-    })
-    DropdownMenuItem(text = { Text("Soft Blur") }, onClick = {
-        dismiss(); vm.applyAdjustment("Soft Blur") { com.sketchbook.app.drawing.Adjustments.blur(it, 6f) }
-    })
-    DropdownMenuItem(text = { Text("Mosaic") }, onClick = {
-        dismiss(); vm.applyAdjustment("Mosaic") { com.sketchbook.app.drawing.Adjustments.pixellate(it, 16) }
-    })
+    val a = com.sketchbook.app.drawing.Adjustments
+    listOf<Pair<String, (android.graphics.Bitmap) -> android.graphics.Bitmap>>(
+        "Mono" to { a.mono(it) },
+        "Sepia" to { a.sepia(it) },
+        "Vibrant" to { a.vibrant(it) },
+        "Invert" to { a.invert(it) },
+        "Soft Blur" to { a.blur(it, 6f) },
+        "Mosaic" to { a.pixellate(it, 16) },
+    ).forEach { (name, fn) ->
+        DropdownMenuItem(text = { Text(name) }, onClick = { dismiss(); vm.applyAdjustment(name, fn) })
+    }
 }
 
 @Composable
 private fun ToolButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     active: Boolean,
     onClick: () -> Unit,
@@ -588,7 +676,7 @@ private fun ToolButton(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
-        modifier = Modifier.padding(horizontal = 2.dp).size(44.dp),
+        modifier = Modifier.padding(horizontal = 1.dp).size(44.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -600,10 +688,144 @@ private fun ToolButton(
     }
 }
 
+// ---------------------------------------------------------------- Left sidebar
+
+/**
+ * Floating left-edge sidebar: brush size on top, a modify square (precise size),
+ * opacity below, then undo / redo. Size follows the eraser when it is active.
+ */
+@Composable
+private fun BrushSidebar(
+    vm: EditorViewModel,
+    compact: Boolean,
+    onSizeOptions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sliderHeight = if (compact) 96.dp else 150.dp
+    val erasing = vm.toolMode == ToolMode.ERASE
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        modifier = modifier,
+    ) {
+        Column(
+            Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            VerticalSlider(
+                value = if (erasing) vm.eraseWidth else vm.brushSize,
+                range = if (erasing) 4f..120f else 1f..60f,
+                label = if (erasing) "Eraser size" else "Brush size",
+                onChange = { if (erasing) vm.eraseWidth = it else vm.brushSize = it },
+                modifier = Modifier.height(sliderHeight),
+            )
+            Surface(
+                onClick = onSizeOptions,
+                shape = RoundedCornerShape(6.dp),
+                color = Color.Transparent,
+                modifier = Modifier.size(36.dp, 30.dp).semantics { contentDescription = "Size options" },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(18.dp)
+                            .background(Color.Transparent, RoundedCornerShape(4.dp))
+                            .padding(0.dp)
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawRoundRect(
+                                color = Color.Gray,
+                                cornerRadius = CornerRadius(4.dp.toPx()),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
+                            )
+                        }
+                    }
+                }
+            }
+            VerticalSlider(
+                value = vm.brushOpacity,
+                range = 0.05f..1f,
+                label = "Brush opacity",
+                onChange = { vm.brushOpacity = it },
+                modifier = Modifier.height(sliderHeight),
+            )
+            HorizontalDivider(Modifier.width(26.dp))
+            IconButton(onClick = { vm.undo() }, enabled = vm.canUndo, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+            }
+            IconButton(onClick = { vm.redo() }, enabled = vm.canRedo, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
+            }
+        }
+    }
+}
+
+/** Vertical slider (drag up = more), styled like the iOS sidebar slider. */
+@Composable
+private fun VerticalSlider(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    label: String,
+    onChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val span = range.endInclusive - range.start
+    val t = ((value - range.start) / span).coerceIn(0f, 1f)
+    val primary = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+    Canvas(
+        modifier
+            .width(36.dp)
+            .semantics {
+                contentDescription = label
+                stateDescription = "${(t * 100).roundToInt()} percent"
+            }
+            .pointerInput(range) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    fun update(y: Float) {
+                        val f = 1f - (y / size.height).coerceIn(0f, 1f)
+                        onChange(range.start + f * span)
+                    }
+                    update(down.position.y)
+                    down.consume()
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        update(ch.position.y)
+                        ch.consume()
+                    }
+                }
+            }
+    ) {
+        val bar = 8.dp.toPx()
+        val x = (size.width - bar) / 2f
+        drawRoundRect(track, Offset(x, 0f), Size(bar, size.height), CornerRadius(bar / 2f))
+        val filled = max(bar, size.height * t)
+        drawRoundRect(primary.copy(alpha = 0.8f), Offset(x, size.height - filled), Size(bar, filled),
+            CornerRadius(bar / 2f))
+        val thumbW = 26.dp.toPx(); val thumbH = 16.dp.toPx()
+        val ty = (size.height - thumbH) * (1f - t)
+        drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset((size.width - thumbW) / 2f, ty + 1.5f),
+            Size(thumbW, thumbH), CornerRadius(5.dp.toPx()))
+        drawRoundRect(Color.White, Offset((size.width - thumbW) / 2f, ty), Size(thumbW, thumbH),
+            CornerRadius(5.dp.toPx()))
+    }
+}
+
 // ---------------------------------------------------------------- Page control
 
 @Composable
-private fun PageControl(vm: EditorViewModel, modifier: Modifier = Modifier) {
+private fun PageControl(
+    vm: EditorViewModel,
+    pagesShown: Boolean,
+    onTogglePages: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var pagesMenu by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -612,10 +834,17 @@ private fun PageControl(vm: EditorViewModel, modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            IconButton(onClick = onTogglePages) {
+                Icon(
+                    Icons.Filled.ViewModule,
+                    contentDescription = if (pagesShown) "Hide pages" else "Show pages",
+                    tint = if (pagesShown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
             IconButton(
                 onClick = { vm.goToPage(vm.document.currentPageIndex - 1) },
                 enabled = vm.document.currentPageIndex > 0,

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -211,4 +212,57 @@ object Adjustments {
         )
         return Bitmap.createScaledBitmap(small, src.width, src.height, false)
     }
+
+    // ---- 1.7 adjustments (pixel math in PixelOps) ----
+
+    /** Gradient Map presets: (name, shadow colour, highlight colour). */
+    val GRADIENT_PRESETS: List<Triple<String, Int, Int>> = listOf(
+        Triple("Sunset", rgb(0.16f, 0.05f, 0.35f), rgb(1.0f, 0.78f, 0.36f)),
+        Triple("Moonlight", rgb(0.04f, 0.08f, 0.3f), rgb(0.78f, 0.9f, 1.0f)),
+        Triple("Ocean", rgb(0.0f, 0.15f, 0.3f), rgb(0.4f, 0.95f, 0.9f)),
+        Triple("Sepia", rgb(0.2f, 0.1f, 0.04f), rgb(1.0f, 0.92f, 0.75f)),
+        Triple("Neon", rgb(0.3f, 0.0f, 0.5f), rgb(0.2f, 1.0f, 0.95f)),
+        Triple("Forest", rgb(0.05f, 0.15f, 0.08f), rgb(0.85f, 0.95f, 0.55f)),
+        Triple("Rose", rgb(0.3f, 0.03f, 0.15f), rgb(1.0f, 0.82f, 0.86f)),
+    )
+
+    private fun rgb(r: Float, g: Float, b: Float): Int =
+        ColorMath.argb(255, (r * 255).roundToInt(), (g * 255).roundToInt(), (b * 255).roundToInt())
+
+    /** Run a pixel operation over a bitmap's ARGB pixels. */
+    private inline fun pixels(src: Bitmap, op: (IntArray, Int, Int) -> IntArray): Bitmap {
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(op(px, w, h), 0, w, 0, 0, w, h)
+        return out
+    }
+
+    fun opacity(src: Bitmap, opacity: Float): Bitmap = pixels(src) { px, _, _ -> PixelOps.opacity(px, opacity) }
+
+    fun curves(src: Bitmap, shadows: Float, midtones: Float, highlights: Float): Bitmap =
+        pixels(src) { px, _, _ -> PixelOps.curves(px, shadows, midtones, highlights) }
+
+    fun gradientMap(src: Bitmap, preset: Int, intensity: Float): Bitmap {
+        val p = GRADIENT_PRESETS[preset.coerceIn(0, GRADIENT_PRESETS.size - 1)]
+        return pixels(src) { px, _, _ -> PixelOps.gradientMap(px, p.second, p.third, intensity) }
+    }
+
+    /** Zoom blur toward a centre given in percent of the canvas. */
+    fun perspectiveBlur(src: Bitmap, amount: Float, cxPct: Float, cyPct: Float): Bitmap =
+        pixels(src) { px, w, h -> PixelOps.zoomBlur(px, w, h, amount, w * cxPct / 100f, h * cyPct / 100f) }
+
+    fun glitch(src: Bitmap, amount: Float, bands: Int, seed: Long): Bitmap =
+        pixels(src) { px, w, h -> PixelOps.glitch(px, w, h, amount, bands, seed) }
+
+    fun chromaticAberration(src: Bitmap, offset: Float): Bitmap =
+        pixels(src) { px, w, h -> PixelOps.chromaticAberration(px, w, h, offset) }
+
+    /** Twirl + pinch/expand; radius and centre in percent of the canvas. */
+    fun liquify(src: Bitmap, twirlDeg: Float, bulge: Float, radiusPct: Float, cxPct: Float, cyPct: Float): Bitmap =
+        pixels(src) { px, w, h ->
+            PixelOps.liquify(px, w, h, twirlDeg, bulge, max(w, h) * radiusPct / 100f,
+                w * cxPct / 100f, h * cyPct / 100f)
+        }
 }

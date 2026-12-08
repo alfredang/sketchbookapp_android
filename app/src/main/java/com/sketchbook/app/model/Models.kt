@@ -1,5 +1,6 @@
 package com.sketchbook.app.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -30,7 +31,33 @@ data class Layer(
     val strokes: List<Stroke> = emptyList(),
     val imageBase64: String? = null,
     val isReference: Boolean = false,
+    /** Blend mode (1.7+; absent in older documents, which decode as Normal). */
+    val blendMode: LayerBlendMode = LayerBlendMode.NORMAL,
+    /** Clipping mask (1.7+): show only where the nearest unclipped layer below has paint. */
+    val isClipped: Boolean = false,
 )
+
+/** Layer blend modes. Serial names match the iOS app's raw values. */
+@Serializable
+enum class LayerBlendMode(val title: String, val badge: String) {
+    @SerialName("normal") NORMAL("Normal", "N"),
+    @SerialName("multiply") MULTIPLY("Multiply", "M"),
+    @SerialName("darken") DARKEN("Darken", "D"),
+    @SerialName("colorBurn") COLOR_BURN("Colour Burn", "CB"),
+    @SerialName("screen") SCREEN("Screen", "S"),
+    @SerialName("lighten") LIGHTEN("Lighten", "L"),
+    @SerialName("colorDodge") COLOR_DODGE("Colour Dodge", "CD"),
+    @SerialName("add") ADD("Add", "A"),
+    @SerialName("overlay") OVERLAY("Overlay", "O"),
+    @SerialName("softLight") SOFT_LIGHT("Soft Light", "SL"),
+    @SerialName("hardLight") HARD_LIGHT("Hard Light", "HL"),
+    @SerialName("difference") DIFFERENCE("Difference", "Di"),
+    @SerialName("exclusion") EXCLUSION("Exclusion", "E"),
+    @SerialName("hue") HUE("Hue", "H"),
+    @SerialName("saturation") SATURATION("Saturation", "Sa"),
+    @SerialName("color") COLOR("Colour", "C"),
+    @SerialName("luminosity") LUMINOSITY("Luminosity", "Lu"),
+}
 
 /** A page in the sketchbook — its own layer stack. */
 @Serializable
@@ -69,61 +96,10 @@ enum class TemplateKind(val title: String) {
     ISOMETRIC("Isometric"),
     STORYBOARD("Storyboard"),
     MUSIC_STAFF("Music Staff"),
-}
-
-/** Brush library — mirrors the iOS BrushType presets. */
-enum class BrushType(
-    val title: String,
-    val category: Category,
-    val defaultWidth: Float,
-    val opacity: Float,
-) {
-    // Inking
-    PEN("Studio Pen", Category.INKING, 5f, 1f),
-    FOUNTAIN("Fountain Pen", Category.INKING, 7f, 1f),
-    MONOLINE("Monoline", Category.INKING, 5f, 1f),
-    TECHNICAL("Technical Pen", Category.INKING, 3f, 1f),
-    GEL("Gel Pen", Category.INKING, 8f, 0.95f),
-    BRUSH_PEN("Brush Pen", Category.INKING, 10f, 0.9f),
-    // Sketching
-    PENCIL("Pencil", Category.SKETCHING, 4f, 1f),
-    CHARCOAL("Charcoal", Category.SKETCHING, 10f, 0.7f),
-    CRAYON("Crayon", Category.SKETCHING, 12f, 0.85f),
-    CHALK("Chalk", Category.SKETCHING, 14f, 0.6f),
-    PASTEL("Soft Pastel", Category.SKETCHING, 16f, 0.7f),
-    // Painting
-    MARKER("Marker", Category.PAINTING, 18f, 0.5f),
-    HIGHLIGHTER("Highlighter", Category.PAINTING, 22f, 0.35f),
-    OIL("Oil Paint", Category.PAINTING, 20f, 0.85f),
-    GOUACHE("Gouache", Category.PAINTING, 20f, 0.7f),
-    ACRYLIC("Acrylic", Category.PAINTING, 16f, 1f),
-    WATERCOLOR("Watercolor", Category.PAINTING, 24f, 0.5f),
-    AIRBRUSH("Airbrush", Category.PAINTING, 26f, 0.35f),
-    INK("Ink Bleed", Category.PAINTING, 12f, 0.8f),
-    STARDUST("Stardust", Category.PAINTING, 20f, 1f);
-
-    enum class Category(val title: String) {
-        INKING("Inking"), SKETCHING("Sketching"), PAINTING("Painting")
-    }
-
-    /** Whether segment width should follow stylus pressure / speed. */
-    val pressureSensitive: Boolean
-        get() = this in setOf(PEN, FOUNTAIN, BRUSH_PEN, PENCIL, CHARCOAL, INK)
-
-    /** Soft (blurred) edge radius factor, 0 = crisp. */
-    val softness: Float
-        get() = when (this) {
-            CHARCOAL, CHALK, PASTEL -> 0.35f
-            WATERCOLOR, INK -> 0.5f
-            AIRBRUSH -> 1.0f
-            OIL, GOUACHE -> 0.2f
-            else -> 0f
-        }
-
-    companion object {
-        const val MIN_SIZE = 1f
-        const val MAX_SIZE = 60f
-    }
+    /** Full-colour procedural night scene to paint over (1.7). */
+    MOONLIT_NIGHT("Moonlit Night"),
+    /** The same scene as line art to colour in (1.7). */
+    MOONLIT_NIGHT_OUTLINE("Night Outline"),
 }
 
 /** Graphite pencil grades (width + gray level, 0 = black). */

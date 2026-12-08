@@ -24,6 +24,11 @@ object TemplateRenderer {
             TemplateKind.ISOMETRIC -> isometric(canvas, w, h)
             TemplateKind.STORYBOARD -> storyboard(canvas, w, h)
             TemplateKind.MUSIC_STAFF -> musicStaff(canvas, w, h)
+            TemplateKind.MOONLIT_NIGHT, TemplateKind.MOONLIT_NIGHT_OUTLINE -> {
+                val img = NightScene.template(kind, w.toInt(), h.toInt()) ?: return
+                canvas.drawBitmap(img, null, android.graphics.RectF(0f, 0f, w, h),
+                    Paint(Paint.FILTER_BITMAP_FLAG))
+            }
         }
     }
 

@@ -25,11 +25,10 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("haptics", true)
         set(v) = prefs.edit().putBoolean("haptics", v).apply()
 
+    /** Stored as the brush id; 1.0 stored enum names (e.g. "PEN"), which still resolve. */
     var defaultBrush: BrushType
-        get() = runCatching {
-            BrushType.valueOf(prefs.getString("defaultBrush", BrushType.PEN.name)!!)
-        }.getOrDefault(BrushType.PEN)
-        set(v) = prefs.edit().putString("defaultBrush", v.name).apply()
+        get() = prefs.getString("defaultBrush", null)?.let { BrushType.fromId(it) } ?: BrushType.PEN
+        set(v) = prefs.edit().putString("defaultBrush", v.id).apply()
 
     var defaultPencilGrade: PencilGrade
         get() = runCatching {

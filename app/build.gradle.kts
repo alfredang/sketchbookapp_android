@@ -15,8 +15,8 @@ android {
         applicationId = "com.tertiaryinfotech.sketchbookstudioapp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.7"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -64,6 +64,10 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        // Pure-Kotlin engine tests; any stray android.* call returns a default.
+        unitTests.isReturnDefaultValues = true
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -88,4 +92,5 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     debugImplementation(libs.androidx.ui.tooling)
+    testImplementation(libs.junit)
 }

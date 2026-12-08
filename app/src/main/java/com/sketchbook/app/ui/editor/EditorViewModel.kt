@@ -16,11 +16,14 @@ import com.sketchbook.app.data.AppSettings
 import com.sketchbook.app.data.DocumentStore
 import com.sketchbook.app.drawing.Adjustments
 import com.sketchbook.app.drawing.BrushRenderer
+import com.sketchbook.app.drawing.ColorMath
+import com.sketchbook.app.drawing.NightScene
 import com.sketchbook.app.drawing.FloodFill
 import com.sketchbook.app.drawing.LayerCompositor
 import com.sketchbook.app.drawing.ShapeFactory
 import com.sketchbook.app.model.BrushType
 import com.sketchbook.app.model.Layer
+import com.sketchbook.app.model.LayerBlendMode
 import com.sketchbook.app.model.Page
 import com.sketchbook.app.model.PencilGrade
 import com.sketchbook.app.model.ShapeKind
@@ -66,6 +69,15 @@ class EditorViewModel(
     var pencilGrade by mutableStateOf(settings.defaultPencilGrade)
     var symmetry by mutableStateOf(SymmetryMode.OFF)
     var fingerDrawing by mutableStateOf(settings.fingerDrawing)
+    /** Brush opacity (left sidebar), multiplied into the ink colour's alpha. */
+    var brushOpacity by mutableFloatStateOf(1f)
+
+    /**
+     * Canvas pixels per dp at the current zoom, reported by the editor. Particle
+     * brushes size themselves in screen terms (like iOS), so stars and sparkles
+     * stay clearly visible whatever the canvas resolution.
+     */
+    var canvasPxPerDp = 1f
 
     // Shape tool state
     var shapeKind by mutableStateOf(ShapeKind.RECTANGLE)
@@ -176,10 +188,15 @@ class EditorViewModel(
         if (activeLayer.isLocked || activeLayer.isReference) return
         val isErase = toolMode == ToolMode.ERASE
         val useGradeColor = brush == BrushType.PENCIL
+        val base = if (useGradeColor && !isErase) ColorMath.parseHex(pencilGrade.hex) else color.toArgb()
         liveStroke = Stroke(
             brush = brush,
-            colorHex = if (useGradeColor && !isErase) pencilGrade.hex else colorHex(),
-            width = if (useGradeColor) pencilGrade.width.coerceAtLeast(brushSize * 0.35f) else brushSize,
+            colorHex = ColorMath.toHex(ColorMath.scaleAlpha(base, brushOpacity)),
+            width = when {
+                useGradeColor -> pencilGrade.width.coerceAtLeast(brushSize * 0.35f)
+                brush.isStamp -> (brushSize * canvasPxPerDp * 0.9f).coerceAtLeast(8f)
+                else -> brushSize
+            },
             points = listOf(StrokePoint(x, y, pressure)),
             isEraser = isErase,
             eraserWidth = eraseWidth,
@@ -380,10 +397,77 @@ class EditorViewModel(
         p.copy(layers = layers)
     }
 
-    fun setLayerOpacity(index: Int, opacity: Float) = updatePage { p ->
-        val layers = p.layers.toMutableList()
-        layers[index] = layers[index].copy(opacity = opacity.coerceIn(0f, 1f))
-        p.copy(layers = layers)
+    fun setLayerOpacity(index: Int, opacity: Float, snapshotFirst: Boolean = false) {
+        if (index !in page.layers.indices) return
+        if (snapshotFirst) snapshot()
+        updatePage { p ->
+            val layers = p.layers.toMutableList()
+            layers[index] = layers[index].copy(opacity = opacity.coerceIn(0f, 1f))
+            p.copy(layers = layers)
+        }
+    }
+
+    fun setBlendMode(index: Int, mode: LayerBlendMode) {
+        if (index !in page.layers.indices || page.layers[index].blendMode == mode) return
+        snapshot()
+        updatePage { p ->
+            val layers = p.layers.toMutableList()
+            layers[index] = layers[index].copy(blendMode = mode)
+            p.copy(layers = layers)
+        }
+    }
+
+    /** Clipping mask: the layer only shows where the layer below has paint. */
+    fun toggleClipping(index: Int) {
+        if (index !in page.layers.indices || index == 0) return
+        snapshot()
+        updatePage { p ->
+            val layers = p.layers.toMutableList()
+            layers[index] = layers[index].copy(isClipped = !layers[index].isClipped)
+            p.copy(layers = layers)
+        }
+    }
+
+    /** Erase everything on one layer (undoable). */
+    fun clearLayer(index: Int) {
+        val layer = page.layers.getOrNull(index) ?: return
+        if (layer.isLocked) return
+        snapshot()
+        updatePage { p ->
+            val layers = p.layers.toMutableList()
+            layers[index] = layers[index].copy(strokes = emptyList(), imageBase64 = null)
+            p.copy(layers = layers)
+        }
+        invalidateLayer(layer.id)
+    }
+
+    /**
+     * Merge a layer into the one below it, honouring its opacity, blend mode and
+     * clipping. The lower layer keeps its own opacity (applied once, at display).
+     */
+    fun mergeDown(index: Int) {
+        if (index <= 0 || index !in page.layers.indices || isBusy) return
+        val upper = page.layers[index]
+        val lower = page.layers[index - 1]
+        if (lower.isLocked) return
+        snapshot()
+        isBusy = true
+        scope.launch {
+            val encoded = withContext(Dispatchers.Default) {
+                val merged = LayerCompositor.merge(upper, lower, canvasW, canvasH)
+                LayerCompositor.encodePng(merged).also { merged.recycle() }
+            }
+            updatePage { p ->
+                val layers = p.layers.toMutableList()
+                val lo = layers.indexOfFirst { it.id == lower.id }
+                if (lo >= 0) layers[lo] = layers[lo].copy(imageBase64 = encoded, strokes = emptyList())
+                layers.removeAll { it.id == upper.id }
+                p.copy(layers = layers, activeLayerIndex = (lo).coerceIn(0, layers.size - 1))
+            }
+            invalidateLayer(lower.id)
+            invalidateLayer(upper.id)
+            isBusy = false
+        }
     }
 
     // ---- Pages ----
@@ -463,8 +547,20 @@ class EditorViewModel(
 
     fun setTemplate(kind: TemplateKind) {
         snapshot()
+        prewarmTemplate(kind)
         document = document.copy(template = kind)
         scheduleAutosave()
+    }
+
+    /** Paint procedural templates (Moonlit Night) off the main thread before first draw. */
+    private fun prewarmTemplate(kind: TemplateKind) {
+        if (kind != TemplateKind.MOONLIT_NIGHT && kind != TemplateKind.MOONLIT_NIGHT_OUTLINE) return
+        val w = canvasW; val h = canvasH
+        scope.launch(Dispatchers.Default) { NightScene.template(kind, w, h) }
+    }
+
+    init {
+        prewarmTemplate(initial.template)
     }
 
     fun flipActiveLayer(horizontal: Boolean) {

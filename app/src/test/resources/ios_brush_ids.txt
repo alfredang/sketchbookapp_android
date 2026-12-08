@@ -1,0 +1,155 @@
+stardust|Stardust|sparkles
+starScatter|Star Scatter|sparkles
+rainbowStars|Rainbow Stars|sparkles
+twinkle|Twinkle|sparkles
+glitter|Glitter|sparkles
+rainbowGlitter|Rainbow Glitter|sparkles
+fairyDust|Fairy Dust|sparkles
+starryNight|Starry Night|sparkles
+hearts|Hearts|sparkles
+rainbowHearts|Rainbow Hearts|sparkles
+confetti|Confetti|sparkles
+flowerScatter|Flower Scatter|sparkles
+magicWand|Magic Wand|sparkles
+glitterPen|Glitter Pen|sparkles
+starTrail|Star Trail|sparkles
+heartTrail|Heart Trail|sparkles
+pencil|Pencil|sketching
+looseSketch|Loose Sketch|sketching
+softGraphite|Soft Graphite|sketching
+hardLead|Hard Lead|sketching
+colouredPencil|Coloured Pencil|sketching
+construction|Construction Line|sketching
+graphiteStick|Graphite Stick|sketching
+hatching|Hatching|sketching
+crossHatch|Cross Hatch|sketching
+pen|Studio Pen|inking
+fountain|Fountain Pen|inking
+monoline|Monoline|inking
+technical|Technical Pen|inking
+gel|Gel Pen|inking
+brushPen|Brush Pen|inking
+dryInk|Dry Ink|inking
+thickLiner|Thick Liner|inking
+mappingPen|Mapping Pen|inking
+dottedLiner|Dotted Liner|inking
+feltTip|Felt Tip|drawing
+fineliner|Fineliner|drawing
+ballpoint|Ballpoint|drawing
+fibrePen|Fibre Pen|drawing
+gelRoller|Gel Roller|drawing
+permanentMarker|Permanent Marker|drawing
+brushMarker|Brush Marker|drawing
+oil|Oil Paint|painting
+gouache|Gouache|painting
+acrylic|Acrylic|painting
+flatBrush|Flat Brush|painting
+roundBristle|Round Bristle|painting
+dryBrush|Dry Brush|painting
+thickPaint|Thick Paint|painting
+wetBlend|Wet Blend|painting
+paletteKnife|Palette Knife|painting
+pastel|Soft Pastel|artistic
+chalk|Chalk|artistic
+crayon|Crayon|artistic
+oilPastel|Oil Pastel|artistic
+conte|Conté|artistic
+sponge|Sponge|artistic
+stipple|Stipple|artistic
+pointillist|Pointillist|artistic
+scribbler|Scribbler|artistic
+chiselNib|Chisel Nib|calligraphy
+copperplate|Copperplate|calligraphy
+brushScript|Brush Script|calligraphy
+monoScript|Monoline Script|calligraphy
+shadedScript|Shaded Script|calligraphy
+outlineScript|Outline Script|calligraphy
+chalkLettering|Chalk Lettering|calligraphy
+airbrush|Airbrush|airbrushing
+softAirbrush|Soft Airbrush|airbrushing
+mediumAirbrush|Medium Airbrush|airbrushing
+hardAirbrush|Hard Airbrush|airbrushing
+fadeSpray|Fade Spray|airbrushing
+softBlush|Soft Blush|airbrushing
+mist|Mist|airbrushing
+sprayCan|Spray Can|sprayPaints
+fatCap|Fat Cap|sprayPaints
+splatter|Splatter|sprayPaints
+drips|Drips|sprayPaints
+flicks|Flicks|sprayPaints
+speckle|Speckle|sprayPaints
+graffiti|Graffiti Marker|sprayPaints
+grain|Grain|textures
+canvasWeave|Canvas Weave|textures
+halftone|Halftone|textures
+staticNoise|Static|textures
+woodGrain|Wood Grain|textures
+sandpaper|Sandpaper|textures
+burlap|Burlap|textures
+rainbow|Rainbow|abstract
+gradientInk|Gradient Ink|abstract
+ribbons|Ribbons|abstract
+geometric|Geometric|abstract
+bokeh|Bokeh|abstract
+circles|Circles|abstract
+shards|Shards|abstract
+charcoal|Charcoal|charcoals
+willowCharcoal|Willow Charcoal|charcoals
+compressedCharcoal|Compressed Charcoal|charcoals
+charcoalBlock|Charcoal Block|charcoals
+smudgeCharcoal|Smudge Charcoal|charcoals
+vineCharcoal|Vine Charcoal|charcoals
+rain|Rain|elements
+snow|Snow|elements
+embers|Embers|elements
+clouds|Clouds|elements
+bubbles|Bubbles|elements
+waterDrops|Water Drops|elements
+smoke|Smoke|elements
+lightning|Lightning|elements
+glowPen|Glow Pen|luminance
+neon|Neon|luminance
+lightPen|Light Pen|luminance
+softGlow|Soft Glow|luminance
+laser|Laser|luminance
+starlightPen|Starlight Pen|luminance
+flare|Flare|luminance
+dashedLine|Dashed Line|industrial
+stitch|Stitch|industrial
+doubleLine|Double Line|industrial
+railTrack|Rail Track|industrial
+concrete|Concrete|industrial
+rusty|Rusty|industrial
+tape|Tape|industrial
+grass|Grass|organic
+leaves|Leaves|organic
+petals|Petals|organic
+vine|Vine|organic
+fur|Fur|organic
+twigs|Twigs|organic
+moss|Moss|organic
+watercolor|Watercolor|water
+ink|Ink Bleed|water
+wetWash|Wet Wash|water
+bleed|Bleed Edge|water
+ripples|Ripples|water
+saltTexture|Salt Texture|water
+splash|Splash|water
+retroOutline|Retro Outline|retro
+dropShadow|Drop Shadow|retro
+popDots|Pop Dots|retro
+comicInk|Comic Ink|retro
+pixel|Pixel|retro
+starburst|Starburst|retro
+oldInk|Old Ink|vintage
+sepiaWash|Sepia Wash|vintage
+fadedLine|Faded Line|vintage
+distressed|Distressed|vintage
+letterpress|Letterpress|vintage
+marker|Marker|touchups
+highlighter|Highlighter|touchups
+shine|Shine|touchups
+highlightDot|Highlight Dot|touchups
+glossLine|Gloss Line|touchups
+freckles|Freckles|touchups
+blush|Blush|touchups
