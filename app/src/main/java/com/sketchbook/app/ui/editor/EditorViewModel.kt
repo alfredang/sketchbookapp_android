@@ -184,6 +184,14 @@ class EditorViewModel(
 
     fun colorHex(c: Color = color): String = String.format("#%08X", c.toArgb())
 
+    /** Choose a graphite grade: the pencil brush at the grade's real line width. */
+    fun selectPencilGrade(grade: PencilGrade) {
+        brush = BrushType.PENCIL
+        pencilGrade = grade
+        brushSize = BrushType.PENCIL.nominalSize(grade.pointWidth)
+        toolMode = ToolMode.DRAW
+    }
+
     fun startLiveStroke(x: Float, y: Float, pressure: Float) {
         if (activeLayer.isLocked || activeLayer.isReference) return
         val isErase = toolMode == ToolMode.ERASE
@@ -193,9 +201,9 @@ class EditorViewModel(
             brush = brush,
             colorHex = ColorMath.toHex(ColorMath.scaleAlpha(base, brushOpacity)),
             width = when {
-                useGradeColor -> pencilGrade.width.coerceAtLeast(brushSize * 0.35f)
                 brush.isStamp -> (brushSize * canvasPxPerDp * 0.9f).coerceAtLeast(8f)
-                else -> brushSize
+                // The slider maps onto each brush's own size range (1.8).
+                else -> brush.mapSize(brushSize)
             },
             points = listOf(StrokePoint(x, y, pressure)),
             isEraser = isErase,

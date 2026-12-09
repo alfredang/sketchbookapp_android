@@ -102,14 +102,18 @@ enum class TemplateKind(val title: String) {
     MOONLIT_NIGHT_OUTLINE("Night Outline"),
 }
 
-/** Graphite pencil grades (width + gray level, 0 = black). */
-enum class PencilGrade(val title: String, val width: Float, val whiteLevel: Float) {
-    H2("2H", 3f, 0.55f),
-    H("H", 3.5f, 0.45f),
-    HB("HB", 4f, 0.32f),
-    B2("2B", 6f, 0.18f),
-    B4("4B", 8f, 0.08f),
-    B6("6B", 10f, 0f);
+/**
+ * Graphite pencil grades: a real line width (canvas units) and grey level
+ * (0 = black). Hard grades draw a fine grey line, soft grades a broad black one
+ * (same ladder as iOS 1.8).
+ */
+enum class PencilGrade(val title: String, val pointWidth: Float, val whiteLevel: Float) {
+    H2("2H", 2.5f, 0.42f),
+    H("H", 3.1f, 0.32f),
+    HB("HB", 3.9f, 0.22f),
+    B2("2B", 5.2f, 0.12f),
+    B4("4B", 7f, 0.05f),
+    B6("6B", 9.5f, 0f);
 
     val hex: String
         get() {

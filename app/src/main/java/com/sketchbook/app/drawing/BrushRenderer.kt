@@ -46,7 +46,12 @@ object BrushRenderer {
             return
         }
         if (brush.effects.isEmpty()) {
-            drawPass(canvas, InkPass(stroke.points, argb, brush.ink), stroke.width, brush, smooth = true)
+            // Per-brush pressure / speed / jitter / taper (1.8). Soft (blurred)
+            // brushes stay one path: a blur per segment is too slow to draw live.
+            val profile = if (brush.softness > 0f) null
+                else DynamicsEngine.profile(stroke.points, brush.dynamics, stroke.seed)
+            val inkArgb = if (profile != null) ColorMath.scaleAlpha(argb, profile.alpha) else argb
+            drawPass(canvas, InkPass(stroke.points, inkArgb, brush.ink), stroke.width, brush, smooth = true, profile = profile)
             return
         }
         val result = StrokeEffects.apply(brush.effects, stroke.points, argb, brush.ink, stroke.width, stroke.seed)
@@ -77,7 +82,10 @@ object BrushRenderer {
     }
 
     /** Draw one ink pass. [smooth] uses a quadratic-smoothed path (raw input points). */
-    private fun drawPass(canvas: Canvas, pass: InkPass, strokeWidth: Float, brush: BrushType, smooth: Boolean) {
+    private fun drawPass(
+        canvas: Canvas, pass: InkPass, strokeWidth: Float, brush: BrushType, smooth: Boolean,
+        profile: DynamicsEngine.Profile? = null,
+    ) {
         val pts = pass.pts
         if (pts.isEmpty()) return
         val width = max(strokeWidth * pass.widthScale, 0.6f)
@@ -90,7 +98,11 @@ object BrushRenderer {
             val soft = inkSoftness(pass, brush)
             if (soft > 0f) maskFilter = BlurMaskFilter(max(width * soft, 1f), BlurMaskFilter.Blur.NORMAL)
         }
-        val variable = pts.size > 1 && (inkPressure(pass.ink, brush) || pass.ink == InkKind.FOUNTAIN_PEN)
+        val fountain = pass.ink == InkKind.FOUNTAIN_PEN
+        val variable = pts.size > 1 && when {
+            profile != null -> !profile.isUniform || fountain
+            else -> inkPressure(pass.ink, brush) || fountain
+        }
         if (!variable) {
             drawPath(canvas, pts, paint, smooth)
             return
@@ -103,11 +115,13 @@ object BrushRenderer {
             canvas.saveLayerAlpha(bounds, alpha)
             paint.alpha = 255
         }
-        val fountain = pass.ink == InkKind.FOUNTAIN_PEN
         for (i in 1 until pts.size) {
             val a = pts[i - 1]; val b = pts[i]
-            val press = ((a.p + b.p) / 2f).coerceIn(0.05f, 1f)
-            var w = width * (0.45f + 0.75f * press)
+            var w = if (profile != null) {
+                width * (profile.width[i - 1] + profile.width[i]) / 2f
+            } else {
+                width * (0.45f + 0.75f * ((a.p + b.p) / 2f).coerceIn(0.05f, 1f))
+            }
             if (fountain) {
                 // Chisel nib held at 45 degrees: thin along the nib, broad across it.
                 val ang = atan2(b.y - a.y, b.x - a.x)

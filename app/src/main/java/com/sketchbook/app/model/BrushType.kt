@@ -128,6 +128,27 @@ class BrushType internal constructor(
     /** Flat-ended stroke (the 1.0 Marker and Highlighter look). */
     val squareCap: Boolean get() = id == "marker" || id == "highlighter"
 
+    /** Pressure, speed, jitter and taper response (1.8). */
+    val dynamics: BrushDynamics get() = BrushDynamics.of(this)
+
+    /** This brush's own width limits (canvas units) that the size slider maps onto. */
+    val nativeSizeRange: ClosedFloatingPointRange<Float>
+        get() = dynamics.sizeRange ?: (defaultWidth * 0.25f).coerceAtLeast(0.5f)..(defaultWidth * 2.6f)
+
+    /** Stroke width for a size-slider value ([MIN_SIZE]..[MAX_SIZE]). */
+    fun mapSize(slider: Float): Float {
+        val r = nativeSizeRange
+        val t = ((slider - MIN_SIZE) / (MAX_SIZE - MIN_SIZE)).coerceIn(0f, 1f)
+        return r.start + t * (r.endInclusive - r.start)
+    }
+
+    /** Inverse of [mapSize]: the slider value that draws [width] wide. */
+    fun nominalSize(width: Float): Float {
+        val r = nativeSizeRange
+        val t = ((width - r.start) / (r.endInclusive - r.start).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+        return MIN_SIZE + t * (MAX_SIZE - MIN_SIZE)
+    }
+
     override fun equals(other: Any?): Boolean = other is BrushType && other.id == id
     override fun hashCode(): Int = id.hashCode()
     override fun toString(): String = id

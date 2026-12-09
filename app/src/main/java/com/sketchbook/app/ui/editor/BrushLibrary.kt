@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sketchbook.app.drawing.BrushRenderer
 import com.sketchbook.app.model.BrushType
+import com.sketchbook.app.drawing.ColorMath
 import com.sketchbook.app.model.PencilGrade
 import com.sketchbook.app.model.Stroke
 import com.sketchbook.app.model.StrokePoint
@@ -112,16 +113,17 @@ private object BrushPreviewCache {
     const val H = 110
     private val cache = HashMap<String, Bitmap>()
 
+    /** [width] overrides the brush's preview width (pencil grades). */
     @Synchronized
-    fun get(brush: BrushType, argb: Int): Bitmap {
-        val key = "${brush.id}#$argb"
+    fun get(brush: BrushType, argb: Int, width: Float? = null): Bitmap {
+        val key = "${brush.id}#$argb#$width"
         cache[key]?.let { return it }
-        val bmp = render(brush, argb)
+        val bmp = render(brush, argb, width)
         cache[key] = bmp
         return bmp
     }
 
-    private fun render(brush: BrushType, argb: Int): Bitmap {
+    private fun render(brush: BrushType, argb: Int, widthOverride: Float?): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val n = 48
@@ -132,13 +134,17 @@ private object BrushPreviewCache {
         // A gentle S-squiggle with a pressure swell in the middle.
         val pts = (0..n).map { i ->
             val t = i / n.toFloat()
+            // Uneven sample spacing = changing speed, so Speed -> Size shows too.
+            val u = t + 0.06f * sin(t * 2 * PI).toFloat()
             StrokePoint(
-                left + (right - left) * t,
+                left + (right - left) * u,
                 mid + amp * sin(t * 2 * PI).toFloat(),
                 (0.35f + 0.65f * sin(t * PI).toFloat()).coerceIn(0.2f, 1f),
             )
         }
-        val width = if (brush.isStamp) 20f else (brush.defaultWidth.coerceIn(3f, 16f))
+        // Each brush at its own size range (mid slider), so a Technical Pen
+        // previews as a hairline and a Brush Pen as a bold swell.
+        val width = widthOverride ?: if (brush.isStamp) 20f else brush.mapSize(28f).coerceIn(1.8f, 16f)
         val stroke = Stroke(
             brush = brush,
             colorHex = String.format("#%08X", argb),
@@ -255,15 +261,21 @@ fun BrushLibrarySheet(vm: EditorViewModel, onDismiss: () -> Unit) {
                                         if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                         else Color.Transparent
                                     )
-                                    .clickable {
-                                        vm.brush = BrushType.PENCIL
-                                        vm.pencilGrade = g
-                                        vm.toolMode = ToolMode.DRAW
-                                    }
+                                    .clickable { vm.selectPencilGrade(g) }
                                     .padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Pencil ${g.title}", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                                Text("Pencil ${g.title}", modifier = Modifier.width(76.dp), fontSize = 14.sp)
+                                val gradeArgb = ColorMath.parseHex(g.hex)
+                                val preview = remember(g) {
+                                    BrushPreviewCache.get(BrushType.PENCIL, gradeArgb, g.pointWidth * 1.6f).asImageBitmap()
+                                }
+                                Image(
+                                    preview, contentDescription = "Pencil ${g.title} preview",
+                                    modifier = Modifier.weight(1f).height(34.dp)
+                                        .clip(RoundedCornerShape(6.dp)).background(Color(0xFFF7F7F7)),
+                                    contentScale = ContentScale.Fit,
+                                )
                                 if (selected) Icon(Icons.Filled.Check, null,
                                     tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             }

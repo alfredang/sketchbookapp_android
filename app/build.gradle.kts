@@ -15,8 +15,8 @@ android {
         applicationId = "com.tertiaryinfotech.sketchbookstudioapp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.7"
+        versionCode = 4
+        versionName = "1.8"
         vectorDrawables { useSupportLibrary = true }
     }
 

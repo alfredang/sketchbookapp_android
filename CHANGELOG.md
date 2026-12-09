@@ -2,6 +2,15 @@
 
 All notable changes to Sketchbook Studio for Android.
 
+## [1.8] — 2026-12-09 · versionCode 4
+
+### Changed
+- Pens and brushes now draw differently from one another: each has its own size range and its own response to stylus pressure and drawing speed, with natural tapered ends.
+- Graphite pencils 2H to 6B are darker and clearly different, from a fine grey 2H to a broad black 6B, with a real line preview for each grade.
+
+### Play submission
+- Production track, full rollout, committed via the Publisher API 2026-12-09 (corporate account).
+
 ## [1.7] — 2026-12-09 · versionCode 3
 
 ### Added
