@@ -22,12 +22,17 @@ autosave locally as JSON documents.
 
 ## Features
 
-- **20-brush library** in three categories (Inking / Sketching / Painting): Studio Pen,
-  Fountain Pen, Monoline, Technical Pen, Gel Pen, Brush Pen, Pencil (with 6 graphite
-  grades 2H–6B), Charcoal, Crayon, Chalk, Soft Pastel, Marker, Highlighter, Oil Paint,
-  Gouache, Acrylic, Watercolor, Airbrush, Ink Bleed, and a **Stardust** particle brush.
-- **Layers** — add, duplicate, reorder, rename, lock, hide, per-layer opacity, live
-  thumbnails.
+- **155-brush library** in 20 categories (Sparkles, Sketching, Inking, Drawing, Painting,
+  Calligraphy, Airbrushing, Charcoals, Luminance, Water, Retro and more), each with a live
+  stroke preview — including particle brushes (stars, hearts, glitter, confetti) and glow,
+  neon, rainbow, bristle and dashed effects.
+- **Brush dynamics** — every brush has its own size range and response to stylus
+  **pressure** and **drawing speed**, plus jitter and tapered ends, so Studio Pen, Gel Pen,
+  Brush Pen, Technical Pen, Monoline and Fountain Pen each draw a distinct line.
+- **Pencil grades** — graphite 2H · H · HB · 2B · 4B · 6B, from a fine grey line to a broad
+  black one, each with a real line preview.
+- **Layers** — add, duplicate, reorder, rename, lock, hide, per-layer opacity, 17 blend
+  modes, clipping masks, merge down, live thumbnails.
 - **Multi-page sketchbooks** — pages sidebar with thumbnails, add/delete/clear pages,
   page navigation control.
 - **Vector shapes** — rectangle, circle, triangle, diamond, star, pentagon, hexagon,
@@ -50,9 +55,10 @@ autosave locally as JSON documents.
 ## Tech Stack
 
 - **Kotlin 2.0** + **Jetpack Compose** (Material 3), single-activity architecture
-- Custom drawing engine on `android.graphics` — vector stroke model with per-brush
-  width/opacity/softness/pressure profiles, per-layer bitmap compositing, incremental
-  stroke rendering
+- Custom drawing engine on `android.graphics` — vector stroke model rendered by
+  `BrushRenderer` with per-brush dynamics (`BrushDynamics` + `DynamicsEngine`: size range,
+  pressure/speed → size, jitter, taper), stroke effects and particle stamps, per-layer
+  bitmap compositing, incremental stroke rendering
 - **kotlinx.serialization** JSON documents (`.sketch` files in app-private storage)
 - Min SDK 26 (Android 8.0) · Target SDK 35 · AGP 8.7 · Gradle 8.9
 
@@ -61,10 +67,12 @@ autosave locally as JSON documents.
 ```
 app/src/main/java/com/sketchbook/app/
 ├── MainActivity.kt          # Root: Sketches / Feedback / About tabs
-├── model/Models.kt          # SketchDocument, Page, Layer, Stroke, brushes, presets
+├── model/                   # Models (SketchDocument, Page, Layer, Stroke, presets),
+│                            # BrushType library, BrushDynamics
 ├── data/                    # DocumentStore (JSON persistence), AppSettings
-├── drawing/                 # BrushRenderer, LayerCompositor, TemplateRenderer,
-│                            # FloodFill, ShapeFactory, Adjustments
+├── drawing/                 # BrushRenderer, DynamicsEngine, StrokeEffects, StampEngine,
+│                            # LayerCompositor, TemplateRenderer, FloodFill,
+│                            # ShapeFactory, Adjustments, BlendModes
 └── ui/
     ├── gallery/             # Gallery grid + New Sketch sheet
     ├── editor/              # EditorScreen, EditorViewModel, panels & pickers
